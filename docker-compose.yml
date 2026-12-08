@@ -1,0 +1,52 @@
+services:
+  gateway:
+    build: ./gateway
+    image: ${DOCKERHUB_USER:-local}/game-gateway:${TAG:-v1}
+    ports:
+      - "80:80"
+    depends_on: [player-service, leaderboard-service]
+
+  player-service:
+    build: ./player-service
+    image: ${DOCKERHUB_USER:-local}/game-player-service:${TAG:-v1}
+    environment:
+      DATABASE_URL: postgresql://game:${DB_PASSWORD:-gamepass}@postgres:5432/game
+      REDIS_HOST: redis
+    depends_on: [postgres, redis]
+    deploy:
+      replicas: 2
+
+  leaderboard-service:
+    build: ./leaderboard-service
+    image: ${DOCKERHUB_USER:-local}/game-leaderboard-service:${TAG:-v1}
+    environment:
+      DATABASE_URL: postgresql://game:${DB_PASSWORD:-gamepass}@postgres:5432/game
+      REDIS_HOST: redis
+    depends_on: [postgres, redis]
+    deploy:
+      replicas: 2
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: game
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-gamepass}
+      POSTGRES_DB: game
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    deploy:
+      placement:
+        constraints: [node.role == manager]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    deploy:
+      placement:
+        constraints: [node.role == manager]
+
+volumes:
+  pgdata:
+  redisdata:

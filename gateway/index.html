@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Click Rush</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; display: flex; min-height: 100vh; background: #f4f6f8; }
+  main { flex: 1; padding: 2rem; }
+  aside { width: 320px; padding: 2rem; background: #1f2937; color: #fff; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: .5rem; text-align: left; border-bottom: 1px solid #374151; }
+  input { display: block; padding: .5rem; margin: .4rem 0; width: 240px; }
+  button { font-size: 1.1rem; padding: .6rem 1.2rem; cursor: pointer; }
+  #target { width: 180px; height: 180px; border-radius: 50%; border: none; background: #2563eb; color: #fff; font-size: 1.4rem; }
+  #target:disabled { background: #9ca3af; }
+  .hidden { display: none; }
+  small { color: #9ca3af; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Click Rush</h1>
+  <section id="register">
+    <h2>Register</h2>
+    <input id="first" placeholder="First name" maxlength="50">
+    <input id="last" placeholder="Last name" maxlength="50">
+    <button onclick="register()">Start</button>
+    <p id="msg"></p>
+  </section>
+  <section id="game" class="hidden">
+    <h2 id="hello"></h2>
+    <p>Click the circle as many times as you can in 5 seconds.</p>
+    <button id="start" onclick="startGame()">Go!</button>
+    <p>Time: <span id="time">5</span>s &middot; Score: <span id="score">0</span></p>
+    <button id="target" disabled onclick="hit()">Click!</button>
+  </section>
+</main>
+<aside>
+  <h2>Top 3</h2>
+  <table>
+    <thead><tr><th>#</th><th>Name</th><th>Score</th></tr></thead>
+    <tbody id="board"></tbody>
+  </table>
+  <p><small id="meta"></small></p>
+</aside>
+<script>
+let playerId = null, score = 0, running = false;
+const $ = id => document.getElementById(id);
+
+async function register() {
+  const first_name = $('first').value.trim(), last_name = $('last').value.trim();
+  if (!first_name || !last_name) { $('msg').textContent = 'Please enter both names.'; return; }
+  const res = await fetch('/api/players', { method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ first_name, last_name }) });
+  const data = await res.json();
+  if (!res.ok) { $('msg').textContent = data.error || 'Error'; return; }
+  playerId = data.id;
+  $('register').classList.add('hidden');
+  $('game').classList.remove('hidden');
+  $('hello').textContent = 'Good luck, ' + first_name + '!';
+}
+
+function startGame() {
+  if (running) return;
+  running = true; score = 0; let left = 5;
+  $('score').textContent = 0; $('time').textContent = left;
+  $('target').disabled = false; $('start').disabled = true;
+  const timer = setInterval(async () => {
+    $('time').textContent = --left;
+    if (left <= 0) {
+      clearInterval(timer);
+      running = false;
+      $('target').disabled = true; $('start').disabled = false;
+      await fetch('/api/scores', { method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ player_id: playerId, score }) });
+      loadBoard();
+    }
+  }, 1000);
+}
+
+function hit() { if (running) $('score').textContent = ++score; }
+
+async function loadBoard() {
+  try {
+    const data = await (await fetch('/api/leaderboard')).json();
+    const tbody = $('board');
+    tbody.innerHTML = '';
+    data.top.forEach(p => {
+      const tr = document.createElement('tr');
+      [p.rank, p.first_name + ' ' + p.last_name, p.score].forEach(v => {
+        const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    $('meta').textContent = 'source: ' + data.source + ' · served by: ' + data.served_by;
+  } catch (e) { $('meta').textContent = 'leaderboard unavailable'; }
+}
+loadBoard();
+setInterval(loadBoard, 5000);
+</script>
+</body>
+</html>
